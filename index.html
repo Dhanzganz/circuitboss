@@ -1,0 +1,248 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>CIRCUITBOSS — Every boss is a real circuit</title>
+<meta name="description" content="Turn-based boss battler where every boss brain is a real TapeOut circuit on X Layer. Read its gates. Exploit its logic.">
+<link rel="stylesheet" href="css/style.css">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>▣</text></svg>">
+</head>
+<body>
+
+<!-- ======================= TITLE / MENU ======================= -->
+<section id="screen-title" class="screen active">
+  <canvas id="bg-canvas"></canvas>
+  <div class="title-wrap">
+    <div class="logo-block">
+      <div class="logo-chip">TAPEOUT&nbsp;×&nbsp;X&nbsp;LAYER</div>
+      <h1 class="logo">CIRCUIT<span>BOSS</span></h1>
+      <p class="tagline">Every boss is a real circuit. Read its gates. Exploit its logic.</p>
+    </div>
+    <div id="mode-badge" class="mode-badge mirror">MIRROR MODE — local circuit simulation</div>
+    <nav class="menu">
+      <button class="btn primary big" id="btn-play">▶&nbsp; PLAY</button>
+      <button class="btn big" id="btn-howto">HOW TO PLAY</button>
+      <button class="btn big" id="btn-leaderboard">LEADERBOARD</button>
+      <button class="btn big" id="btn-about">ABOUT / TAPEOUT</button>
+      <button class="btn big" id="btn-settings">SETTINGS</button>
+    </nav>
+    <div class="title-footer">
+      <div id="wallet-box">
+        <span id="wallet-status">Wallet: not connected (not needed to play)</span>
+        <button class="btn small" id="btn-connect">Connect Wallet</button>
+      </div>
+      <div id="title-best" class="title-best"></div>
+    </div>
+  </div>
+</section>
+
+<!-- ======================= HOW TO PLAY ======================= -->
+<section id="screen-howto" class="screen">
+  <div class="page">
+    <h2>HOW TO PLAY</h2>
+    <div class="cols">
+      <div class="card">
+        <h3>⚔ The Battle</h3>
+        <p>You fight turn-based duels against five machine bosses. You have <b>100 HP</b> and an <b>Energy</b> bar (0–5). Each round you pick one move:</p>
+        <table class="moves-table">
+          <tr><td><b>1 · Strike</b></td><td>Deal 10 damage. +1 Energy.</td></tr>
+          <tr><td><b>2 · Guard</b></td><td>Halve the boss's damage this round. +1 Energy.</td></tr>
+          <tr><td><b>3 · Charge</b></td><td>No attack. +2 Energy. (Bosses can read this!)</td></tr>
+          <tr><td><b>4 · Overload</b></td><td>Needs 3 Energy, spends it all. Deal 26 damage.</td></tr>
+        </table>
+        <p>Boss actions: <b>DEFEND</b> (halves the damage it takes), <b>ATTACK</b>, <b>HEAVY</b>, <b>HEAL</b> (+12 HP). Beat all five bosses to clear the campaign. Score = 250 + 5×HP left + speed bonus.</p>
+      </div>
+      <div class="card">
+        <h3>▣ The Circuit Brain</h3>
+        <p>Each boss's brain is a <b>real logic circuit</b> — a netlist of NAND gates taped out on a TapeOut processor on X Layer. Every round, the game encodes the state into 7 input bits and evaluates the circuit:</p>
+        <table class="moves-table">
+          <tr><td><b>G</b></td><td>you are Guarding</td><td><b>E</b></td><td>your Energy is full (≥3)</td></tr>
+          <tr><td><b>L</b></td><td>your HP is low (&lt;30%)</td><td><b>P</b></td><td>round parity (odd/even)</td></tr>
+          <tr><td><b>B</b></td><td>boss HP is low (&lt;30%)</td><td><b>M</b></td><td>you used Overload</td></tr>
+          <tr><td><b>C</b></td><td>you Charged last round</td><td></td><td></td></tr>
+        </table>
+        <p>The 2 output bits pick the boss's action. The circuit diagram is <b>on screen during the fight</b> and lights up every round — read the gates, predict the boss, exploit the pattern. There is no hidden RNG: if you lose, the circuit out-read you.</p>
+      </div>
+      <div class="card">
+        <h3>⛓ On-Chain, Honestly</h3>
+        <p>In <b>LIVE mode</b> the boss action comes from <code>processor.eval(circuitId, bits)</code> on X Layer mainnet — a read call, so playing is free and needs no wallet. A wallet is only needed to record victories on the GameHall leaderboard.</p>
+        <p>In <b>MIRROR mode</b> (before the circuits are taped out, or if the network is unreachable) the identical logic runs locally — the netlists and mirrors are proven bit-for-bit equal by an automated test suite. The badge at the top always tells you which mode you are in, and the <b>Verify</b> button in battle compares local vs on-chain output for the same state.</p>
+        <p>Keys: <b>1–4</b> moves, <b>Space</b> continue, <b>Esc</b> pause.</p>
+      </div>
+    </div>
+    <button class="btn primary" data-back>← BACK</button>
+  </div>
+</section>
+
+<!-- ======================= STAGE MAP ======================= -->
+<section id="screen-stages" class="screen">
+  <div class="page">
+    <h2>SELECT YOUR BOSS</h2>
+    <p class="campaign-line">Campaign score: <b id="campaign-score">0</b> · Each boss is one taped-out circuit on the CIRCUITBOSS processor.</p>
+    <div id="stage-grid" class="stage-grid"></div>
+    <div class="row">
+      <button class="btn" data-back>← BACK</button>
+      <button class="btn danger" id="btn-reset-progress">RESET PROGRESS</button>
+    </div>
+  </div>
+</section>
+
+<!-- ======================= BATTLE ======================= -->
+<section id="screen-battle" class="screen">
+  <div class="battle-top">
+    <div class="battle-title">
+      <span id="battle-stage-name">STAGE 1 — SENTRY</span>
+      <span id="battle-round" class="round-chip">ROUND 1</span>
+      <span id="battle-mode" class="mode-badge mirror">MIRROR</span>
+    </div>
+    <div class="battle-top-btns">
+      <button class="btn small" id="btn-mute">🔊</button>
+      <button class="btn small" id="btn-pause">⏸ PAUSE</button>
+    </div>
+  </div>
+
+  <div class="battle-main">
+    <div class="arena-col">
+      <div class="bars">
+        <div class="bar-block">
+          <div class="bar-label"><span>YOU</span><span id="player-hp-text">100 / 100</span></div>
+          <div class="bar hp"><div id="player-hp-fill" class="fill"></div></div>
+          <div class="bar-label"><span>ENERGY</span><span id="player-en-text">0 / 5</span></div>
+          <div class="bar en"><div id="player-en-fill" class="fill"></div></div>
+        </div>
+        <div class="bar-block">
+          <div class="bar-label"><span id="boss-hp-name">SENTRY</span><span id="boss-hp-text">60 / 60</span></div>
+          <div class="bar hp boss"><div id="boss-hp-fill" class="fill"></div></div>
+          <div class="bar-label"><span>BOSS ACTION</span><span id="boss-intent">—</span></div>
+          <div class="intent-line" id="intent-line">The circuit decides after you move.</div>
+        </div>
+      </div>
+      <canvas id="arena-canvas" width="880" height="420"></canvas>
+      <div id="battle-message" class="battle-message">Choose your move.</div>
+      <div class="moves" id="moves">
+        <button class="btn move" data-move="STRIKE"><span class="mk">1</span> STRIKE<small>10 dmg · +1 EN</small></button>
+        <button class="btn move" data-move="GUARD"><span class="mk">2</span> GUARD<small>½ boss dmg · +1 EN</small></button>
+        <button class="btn move" data-move="CHARGE"><span class="mk">3</span> CHARGE<small>+2 EN</small></button>
+        <button class="btn move" data-move="OVERLOAD" id="btn-overload"><span class="mk">4</span> OVERLOAD<small>26 dmg · needs 3 EN</small></button>
+      </div>
+    </div>
+
+    <div class="side-col">
+      <div class="panel">
+        <div class="panel-head">▣ CIRCUIT VIEWER <span id="viewer-gates" class="dim"></span></div>
+        <canvas id="circuit-canvas" width="520" height="380"></canvas>
+        <div class="bits-line" id="bits-line">bits: — → —</div>
+      </div>
+      <div class="panel">
+        <div class="panel-head">⛓ ON-CHAIN</div>
+        <div id="chain-panel" class="chain-panel"></div>
+        <button class="btn small" id="btn-verify" disabled>VERIFY LAST ROUND ON-CHAIN</button>
+      </div>
+      <div class="panel grow">
+        <div class="panel-head">ROUND LOG</div>
+        <div id="round-log" class="round-log"></div>
+      </div>
+    </div>
+  </div>
+
+  <div id="pause-overlay" class="overlay hidden">
+    <div class="overlay-box">
+      <h3>PAUSED</h3>
+      <button class="btn primary" id="btn-resume">RESUME</button>
+      <button class="btn" id="btn-restart">RESTART BATTLE</button>
+      <button class="btn" id="btn-pause-settings">SETTINGS</button>
+      <button class="btn danger" id="btn-quit">ABANDON BATTLE</button>
+    </div>
+  </div>
+</section>
+
+<!-- ======================= RESULT ======================= -->
+<section id="screen-result" class="screen">
+  <div class="page narrow">
+    <h2 id="result-title">VICTORY</h2>
+    <p id="result-sub" class="result-sub"></p>
+    <div class="card" id="result-breakdown"></div>
+    <div class="col-btns">
+      <button class="btn primary big" id="btn-next-stage">NEXT BOSS →</button>
+      <button class="btn big" id="btn-record" style="display:none">⛓ RECORD VICTORY ON-CHAIN</button>
+      <button class="btn big" id="btn-replay">↻ REPLAY STAGE</button>
+      <button class="btn big" id="btn-share">📋 COPY SHARE TEXT</button>
+      <button class="btn big" id="btn-to-stages">STAGE MAP</button>
+    </div>
+    <p id="record-status" class="dim"></p>
+  </div>
+</section>
+
+<!-- ======================= LEADERBOARD ======================= -->
+<section id="screen-leaderboard" class="screen">
+  <div class="page">
+    <h2>LEADERBOARD</h2>
+    <p id="lb-source" class="dim"></p>
+    <table class="lb-table">
+      <thead><tr><th>#</th><th>Player</th><th>Score</th><th>Bosses</th><th>Rounds</th><th>Date</th></tr></thead>
+      <tbody id="lb-body"></tbody>
+    </table>
+    <div class="row">
+      <button class="btn" data-back>← BACK</button>
+      <button class="btn" id="btn-lb-refresh">↻ REFRESH</button>
+    </div>
+  </div>
+</section>
+
+<!-- ======================= ABOUT ======================= -->
+<section id="screen-about" class="screen">
+  <div class="page">
+    <h2>ABOUT — HOW TAPEOUT POWERS THIS GAME</h2>
+    <div class="card long">
+      <p><b>CIRCUITBOSS</b> is a boss battler built for the X Layer × TapeOut Build X hackathon. Its core claim is literal: <b>the bosses' brains are real circuits</b> — NAND-gate netlists taped out on a TapeOut processor contract on X Layer mainnet, where they live permanently as circuit NFTs that anyone can evaluate and audit.</p>
+      <h3>The TapeOut touchpoints</h3>
+      <ul>
+        <li><b>Our own processor</b> — created through the TapeOut factory with its own transistor supply and price; the five boss circuits are taped out under it (transistors burned, netlists immutable).</li>
+        <li><b><code>eval()</code> every round</b> — the game encodes the battle state into a 7-bit vector and calls <code>processor.eval(circuitId, bits)</code>. The 2 output bits choose the boss's action. Remove TapeOut and the game cannot decide a single boss move.</li>
+        <li><b>GameHall contract</b> — records victories and hosts the public leaderboard. It also implements the TapeOut <i>guardian</i> pattern: <code>verifyBossDecision()</code> re-evaluates any circuit on-chain so judges can audit any round of any game.</li>
+        <li><b>Public brains</b> — because the netlists live on-chain, the in-game Circuit Viewer draws the boss's actual gates. Strategy in CIRCUITBOSS is reading real hardware logic, not guessing hidden AI.</li>
+      </ul>
+      <h3>Honest dual mode</h3>
+      <p><code>eval()</code> is a read call, so LIVE play is free and walletless. When the processor is not yet configured (or the network is down), the game runs the <b>identical</b> logic locally — the JS mirrors and NAND netlists are proven bit-for-bit equal over all 128 input combinations by the automated test suite shipped with the project. The mode badge never lies about which one decided your last round.</p>
+      <h3>Business model</h3>
+      <p>Seasonal boss-circuit editions (new processors, new brains, sold as collectible circuits), on-chain tournament passes with GameHall-verified results, and licensing the "circuit-boss" engine to other games that want provably fair, publicly auditable boss AI.</p>
+      <p class="dim">Built with: TapeOut (circuits), X Layer (chain 196), a hand-rolled NAND synthesizer, vanilla JS + Canvas, WebAudio, and viem for the on-chain calls.</p>
+    </div>
+    <button class="btn primary" data-back>← BACK</button>
+  </div>
+</section>
+
+<!-- ======================= SETTINGS ======================= -->
+<section id="screen-settings" class="screen">
+  <div class="page narrow">
+    <h2>SETTINGS</h2>
+    <div class="card settings-card">
+      <label>SFX volume <input type="range" id="set-volume" min="0" max="1" step="0.05"></label>
+      <label>Music volume <input type="range" id="set-music-volume" min="0" max="1" step="0.05"></label>
+      <label class="check">Mute all <input type="checkbox" id="set-muted"></label>
+      <label>Animation speed
+        <select id="set-anim-speed">
+          <option value="0.5">0.5× (relaxed)</option>
+          <option value="1">1× (normal)</option>
+          <option value="1.5">1.5× (fast)</option>
+          <option value="2">2× (turbo)</option>
+        </select>
+      </label>
+    </div>
+    <button class="btn primary" data-back>← BACK</button>
+  </div>
+</section>
+
+<!-- game code -->
+<script src="js/config.js"></script>
+<script src="../circuits/synth.js"></script>
+<script src="../circuits/simulator.js"></script>
+<script src="../circuits/bosses.js"></script>
+<script src="js/engine.js"></script>
+<script src="js/audio.js"></script>
+<script src="js/game.js"></script>
+<!-- on-chain bridge (loads async; game degrades gracefully without it) -->
+<script type="module" src="js/chain.js"></script>
+</body>
+</html>
